@@ -1,21 +1,52 @@
-# Build your own Perplexity-style search on a Mac
+# Build your own Perplexity for free (Mac setup guide)
 
-Morphic provides the search interface, Ollama runs Qwen locally, and Tavily retrieves live web results. This is a companion setup guide for the upstream [Morphic project](https://github.com/miurla/morphic). The local stack worked on my Mac after correcting the Tavily setting. The commands below consolidate the fixes from that run. The exact version and image digest from that run are unrecorded. The optional PDF workflow also worked after correcting the R2 Account ID and selecting Gemini.
+This is the companion guide to my video on building your own Perplexity-style AI search engine for free. It uses the open-source [Morphic](https://github.com/miurla/morphic) project:
 
-## 1. Start Docker and Ollama
+- **Docker** runs the app and everything behind it.
+- **Ollama** runs the AI model (Qwen 3 8B) on your own computer and writes the search answers.
+- **Tavily** finds live web pages for the answers to cite.
+- **Gemini** reads the PDFs you upload, **Cloudflare R2** stores them, and a **local account** saves your chats and files in Library.
 
-Install and open [Docker Desktop](https://www.docker.com/products/docker-desktop/) and [Ollama](https://ollama.com/download/mac). Use Docker Compose 2.24.4 or newer for the override below. In Terminal, run:
+The steps follow the same order as the video. You can also send this whole page to your AI assistant and ask it to set things up for you.
+
+Every error I hit while setting this up, plus common ones other Morphic users have reported, is in [Common errors](#common-errors) at the bottom.
+
+**Keep every key out of screenshots, recordings and Git.** If a key ever shows up on screen, revoke it and make a new one.
+
+## Step 1: Install Docker
+
+Install and open [Docker Desktop](https://www.docker.com/products/docker-desktop/). It's free for personal use. Wait until it says the engine is running. You need Docker Compose 2.24.4 or newer. Check with:
 
 ```bash
 docker compose version
+```
+
+## Step 2: Choose a model
+
+Install and open [Ollama](https://ollama.com/download/mac). Then check which models you already have:
+
+```bash
 ollama list
 ```
 
 If `qwen3:8b` is missing, run `ollama pull qwen3:8b`.
 
-## 2. Download Morphic and configure search
+## Step 3: Get your keys
 
-Get an API key from the [Tavily dashboard](https://app.tavily.com/). Then run:
+You need three free accounts. Keep each page open until you've copied what you need.
+
+1. **Tavily (web search):** sign up at the [Tavily dashboard](https://app.tavily.com/) and copy your API key. The free plan gives you 1,000 credits a month, and no credit card is needed.
+2. **Gemini (reads your PDFs):** create an API key in [Google AI Studio](https://aistudio.google.com/apikey).
+3. **Cloudflare R2 (stores your files):**
+   - In [Cloudflare](https://dash.cloudflare.com/), open **Storage & databases → R2 → Overview**. Create a private **Standard** bucket named **morphic-uploads**.
+   - On the **R2 Overview** page, choose **Account Details → API Tokens → Manage** and create an R2 token. Choose **Object Read & Write**, limited to that one bucket. Copy the **Access Key ID** and the **Secret Access Key** from the same token. [Cloudflare R2 credentials guide](https://developers.cloudflare.com/r2/get-started/s3/)
+   - Copy the **Cloudflare Account ID** from R2 Overview. Use only the 32-character ID, with nothing else. If Cloudflare shows a jurisdiction-specific endpoint, such as the EU or US endpoint, use that exact endpoint URL as `S3_ENDPOINT` in your settings file. [Endpoint details](https://developers.cloudflare.com/r2/api/tokens/)
+
+Ollama can't read PDFs in this setup, so files go to Gemini. Google processes any file you send it, so use files you're happy to share.
+
+## Step 4: Connect everything
+
+### 4a. Download Morphic and add your search settings
 
 ```bash
 cd ~
@@ -24,18 +55,18 @@ cd morphic
 nano .env.local
 ```
 
-If you already cloned Morphic, use `cd ~/morphic` and open your existing `.env.local`. Put these settings on separate lines and substitute your actual Tavily key after the equals sign.
+If you already cloned Morphic, use `cd ~/morphic` and open your existing `.env.local`. Put these settings on separate lines, and put your actual Tavily key right after the equals sign.
 
 ```dotenv
 OLLAMA_BASE_URL=http://host.docker.internal:11434
 TAVILY_API_KEY=tvly-replace-with-your-key
 ```
 
-Save with Control+O, Return, then Control+X. Keep the real key out of screenshots and Git. If you previously copied the upstream example file, comment out its OpenAI placeholder and replace the existing Tavily line.
+Save with Control+O, Return, then Control+X. If you copied the upstream example file, comment out its OpenAI placeholder line and replace its existing Tavily line instead of adding a second one.
 
-## 3. Start Morphic
+### 4b. Start Morphic
 
-Paste this from the regular Terminal prompt. It creates or replaces the local override file. The web app is reachable from your Mac on port 3003, and the supporting services communicate inside Docker.
+Paste this at the regular Terminal prompt, after you've left Nano. It creates or replaces a local override file. The app runs on your Mac at port 3003, and the services behind it talk to each other inside Docker.
 
 ```bash
 (
@@ -65,28 +96,9 @@ EOF
 )
 ```
 
-## 4. Verify a cited answer
+### 4c. Add your Gemini and Cloudflare keys without showing them
 
-Open [localhost:3003](http://localhost:3003), select `qwen3:8b` and **Quick**, and ask:
-
-> What’s the difference between a flat white and a latte? Cite your sources.
-
-Open a citation and check that the page supports the answer.
-
-## Optional: PDF uploads and Library
-
-The core Ollama + Tavily search setup works without this section. The PDF workflow tested on macOS used Cloudflare R2 for storage, Morphic’s local Better Auth account for Library, and Google Gemini for the answer. Google processes the attached document when you select Gemini. Use a public or dummy PDF for the first test.
-
-### Create the bucket and keys
-
-1. In [Cloudflare](https://dash.cloudflare.com/), open **Storage & databases → R2 → Overview**. Create a private **Standard** bucket named **morphic-uploads**.
-2. On the **R2 Overview** page, choose **Account Details → API Tokens → Manage** and create an R2 token. Choose **Object Read & Write**, scoped to the one bucket. Copy **Access Key ID** and **Secret Access Key** from the same token. Keep the confirmation page open until you have both. [Cloudflare R2 credentials guide](https://developers.cloudflare.com/r2/get-started/s3/)
-3. Copy the **Cloudflare Account ID** from R2 Overview. Use only the 32-character hexadecimal ID. If Cloudflare shows a jurisdiction-specific endpoint such as the EU or US endpoint, use the exact endpoint URL as the value of S3_ENDPOINT in your local environment file. [Endpoint details](https://developers.cloudflare.com/r2/api/tokens/)
-4. Create a Gemini API key in [Google AI Studio](https://aistudio.google.com/apikey). Keep all credentials out of screenshots, recordings and Git.
-
-### Add credentials without displaying them
-
-In Terminal, run **bash** once so the prompt commands below work on macOS. Run each command separately. Paste the correct value only when its prompt appears, then press Return. The value stays invisible. Keep the same Terminal window open.
+In Terminal, run **bash** once so the prompt commands below work on macOS. Run each command on its own. Paste the right value only when its prompt appears, then press Return. The value stays invisible. Keep the same Terminal window open.
 
 ```bash
 read -r -s -p 'R2 Access Key ID: ' r2_access_key; printf '\n'
@@ -104,7 +116,7 @@ read -r -s -p 'Cloudflare Account ID: ' r2_account_id; printf '\n'
 read -r -s -p 'Gemini API key: ' gemini_key; printf '\n'
 ```
 
-Paste this entire block to save the credentials and restart. It keeps any existing Better Auth secret, and the configuration files contain variable references only. The separate optional override turns on local authentication while keeping the app bound to localhost through the base setup above.
+Then paste this whole block. It saves the keys, turns on local accounts, and restarts Morphic. It keeps any existing account secret, and the config files only contain references to your keys, never the keys themselves.
 
 ```bash
 (
@@ -152,42 +164,71 @@ EOF
 )
 ```
 
-This optional override consolidates the R2 and login settings. Include it with the two base Compose files whenever you recreate this setup. Keep .env.local private.
+From now on, include all three Compose files whenever you restart this setup: `docker-compose.yaml`, `docker-compose.override.yaml` and `docker-compose.pdf.yaml`. Keep `.env.local` private.
 
-### Create a local account and test the PDF
+## Step 5: Create your account
 
-1. Open [Morphic sign-up](http://localhost:3003/auth/sign-up) and create a local email-and-password account. The first account becomes the instance admin. Use localhost for this walkthrough. Existing anonymous chats may not show up under your account. [Better Auth setup](https://github.com/miurla/morphic/blob/main/docs/CONFIGURATION.md#better-auth)
-2. In a new Quick chat, **select Gemini 3.1 Flash-Lite in the model picker**. Adding the key does not switch models automatically.
-3. Attach a public or dummy PDF under 5 MB and send it with “What’s the title of the PDF? Quote one sentence from page one.” Compare the quote with the actual page.
-4. Open Library and verify the PDF is listed. A file appearing in Library verifies upload and storage. A matching quote verifies PDF reading.
-5. For the local web-search demo, select the Ollama model in a new chat. In Morphic’s Ollama adapter, vision models accept images and the adapter rejects raw PDF attachments. [Ollama adapter source](https://github.com/jagreehal/ai-sdk-ollama/blob/main/packages/ai-sdk-ollama/src/utils/convert-to-ollama-messages.ts)
+Open [localhost:3003/auth/sign-up](http://localhost:3003/auth/sign-up) and create a local email-and-password account, then sign in. The account lives on your computer, and the first account you create becomes the admin. [Better Auth setup](https://github.com/miurla/morphic/blob/main/docs/CONFIGURATION.md#better-auth)
 
-The current Morphic upstream code allows up to [three attachments per message](https://github.com/miurla/morphic/blob/main/lib/utils/attachment-limits.ts) and [5 MB per file](https://github.com/miurla/morphic/blob/main/app/api/upload/route.ts). R2 Standard includes 10 GB-months, one million Class A operations and ten million Class B operations monthly. Overage can incur charges. Gemini 3.1 Flash-Lite has free input and output usage within project quotas. Check your Google AI Studio project limits. [R2 pricing](https://developers.cloudflare.com/r2/pricing/) · [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing) · [Gemini rate limits](https://ai.google.dev/gemini-api/docs/rate-limits)
+Do this before your first search. Without an account, Morphic runs in anonymous mode, Library doesn't work, and chats from before you sign up may not show up under your new account.
 
-## Other optional checks
+## Step 6: Test
 
-- **Adaptive research.** Select Adaptive in a fresh chat to try deeper research. Open a citation and check Tavily usage after the run. Quick was verified for the tutorial. Adaptive can make more search calls.
-- **Chat history and follow-ups.** Refresh, reopen a chat while signed in, and ask a follow-up. Use the same PDF-capable model if the follow-up needs the PDF. Keep the database volume when stopping the project. Running **docker compose down -v** deletes saved data.
-- **Image and video search.** Brave is optional and was not configured for this walkthrough. Chat sharing is also outside this setup.
+**Web search.** Open [localhost:3003](http://localhost:3003), start a new chat, select `qwen3:8b` and **Quick**, and ask:
+
+> What's the difference between a flat white and a latte? Cite your sources.
+
+Open one of the sources and check that the page backs up the answer.
+
+**Your files.** Start a new chat and **select Gemini 3.1 Flash-Lite in the model picker**. Adding the Gemini key doesn't switch models on its own. Attach a public or dummy PDF under 5 MB and ask:
+
+> What's the title of the PDF? Quote one sentence from page one.
+
+Compare the quote with the actual page. Then open Library and check the PDF is listed. Seeing it in Library means upload and storage work, and a matching quote means PDF reading works.
+
+For web searches, switch back to the Ollama model in a new chat. Morphic's Ollama adapter accepts images but rejects raw PDFs. [Ollama adapter source](https://github.com/jagreehal/ai-sdk-ollama/blob/main/packages/ai-sdk-ollama/src/utils/convert-to-ollama-messages.ts)
+
+## More to try
+
+- **Deep research.** Select **Adaptive** in a new chat for bigger questions. It runs more searches, so check your Tavily usage afterwards.
+- **Follow-ups and saved chats.** Refresh, reopen a chat while signed in, and ask a follow-up. If the follow-up needs the PDF, stay on Gemini.
+- **Don't run `docker compose down -v`.** It deletes your saved chats, files list and account.
+- **Image and video search** (Brave) and **chat sharing** aren't part of this setup.
 
 ## Common errors
 
+### Errors I hit while setting this up
+
 | Symptom | Fix |
 | --- | --- |
-| Ollama opens a picker | Press Control+C. Run `ollama list`. Select the model in Morphic. |
-| AI service is not configured correctly | Check the Ollama URL, keep Ollama running, and comment out the OpenAI placeholder if you copied the upstream template. |
-| Tavily key missing | The line starts with `TAVILY_API_KEY=`, with the key immediately after `=` and no leading `#`. Replace any placeholder and remove duplicate active settings. Save and rerun startup. |
-| `command not found` | Exit Nano before pasting shell commands. Paste the key into the settings file after the equals sign. If it was exposed, revoke it and replace it. |
+| Ollama opens a picker in Terminal | Press Control+C. Run `ollama list`. Select the model in Morphic instead. |
+| "AI service is not configured correctly" | Check the Ollama URL, keep Ollama running, and comment out the OpenAI placeholder if you copied the upstream example file. |
+| Tavily key missing | The line starts with `TAVILY_API_KEY=`, with the key right after `=` and no `#` at the start. Replace any placeholder, remove duplicate lines, save, and restart. |
+| `command not found` | Leave Nano before pasting shell commands. Keys go in the settings file after the equals sign, never at the regular prompt. If a key was exposed, revoke it and replace it. |
+| Key paste returns `command not found` | Run the credential prompt command first. Paste the value only once that prompt is showing. Replace any exposed key. |
 | Compose rejects `!override` or `!reset` | Update Docker Desktop and check `docker compose version`. |
-| Port 3003 is taken | Change the middle number in `127.0.0.1:3003:3000`, rerun startup, and open the new port. |
-| Upload fails with a TLS handshake error | Check R2_ACCOUNT_ID. The 32-character Account ID alone fixed this on the test Mac. Match a jurisdictional bucket to Cloudflare’s endpoint if applicable. |
-| R2 rejects a signature | Check that the two S3 keys came from the same R2 token and were copied into the corresponding fields. Scope Object Read & Write to the correct bucket. |
-| Library is unavailable in anonymous mode | Enable Better Auth and sign in locally. Anonymous chats can be separate from account history. |
-| PDF uploads but Morphic cannot generate an answer | Open a new chat, explicitly choose Gemini and send a typed question with the PDF. The Ollama adapter accepts images as file attachments. |
-| Gemini key is loaded but PDF still errors | Verify the selected model. Try a short text-only Gemini prompt first. If it works, retry with a small PDF and check the latest Morphic log without sharing signed URLs. |
-| Key paste returns command not found | Run the credential prompt command first. Paste the value only when that prompt is visible. Replace exposed credentials. |
+| Port 3003 is taken | Change the middle number in `127.0.0.1:3003:3000`, restart, and open the new port. |
+| Upload fails with a TLS handshake error | Check `R2_ACCOUNT_ID`. Using the 32-character Account ID on its own fixed this for me. If your bucket has a jurisdiction-specific endpoint, set it as `S3_ENDPOINT`. |
+| "Failed to upload" or R2 rejects a signature | Check that both keys came from the same R2 token and went into the right fields, and that the token has Object Read & Write on the right bucket. Try a small PDF first. |
+| Library doesn't work | You're in anonymous mode. Run step 4c, then sign up and sign in (step 5). Chats from before signing up may stay separate from your account. |
+| PDF uploads but there's no answer | You're probably still on the Ollama model. Open a new chat, choose Gemini, and send a typed question with the PDF. |
+| Gemini key is loaded but the PDF still fails | Check which model is selected. Try a short text-only question in Gemini first. If that works, try again with a small PDF. |
 
-To check whether the running container got a key without printing it, run from `~/morphic`:
+### Errors other Morphic users have reported
+
+| Symptom | What to check |
+| --- | --- |
+| Ollama "ConnectionRefused" at `localhost:11434` ([#703](https://github.com/miurla/morphic/issues/703)) | Inside Docker, `localhost` means the container, not your Mac. Use `OLLAMA_BASE_URL=http://host.docker.internal:11434` and keep Ollama open. |
+| "Provider ollama is not available (API key not configured or base URL not set)" ([#382](https://github.com/miurla/morphic/issues/382)) | `OLLAMA_BASE_URL` isn't reaching the app. Check the line in `.env.local`, then restart with `--force-recreate morphic`. |
+| Only OpenAI models show up, no Ollama models ([#796](https://github.com/miurla/morphic/issues/796)) | Same check as above, then confirm `ollama list` shows your model. |
+| Can't create a user in the Docker version ([#570](https://github.com/miurla/morphic/issues/570)) | Accounts are off by default. Step 4c turns them on with Better Auth, then sign up at `/auth/sign-up`. |
+| File uploads don't work in Docker ([#798](https://github.com/miurla/morphic/issues/798), [#822](https://github.com/miurla/morphic/issues/822)) | Docker doesn't include file storage. Check all four R2 settings, the 32-character Account ID, and the token's bucket access. |
+| "Unable to download content from the provided URL before the timeout" ([#1087](https://github.com/miurla/morphic/issues/1087)) | The model couldn't fetch the file in time. Start a new chat with a smaller file, because a failed attachment is retried on every later message in that chat. |
+| `ERR_TLS_CERT_ALTNAME_INVALID` in the logs ([#550](https://github.com/miurla/morphic/issues/550)) | One website in the results has a certificate problem. It's that site, not your setup. |
+
+### Check whether Morphic received your Tavily key
+
+Run this from `~/morphic`. It only prints whether the key arrived, never the key itself:
 
 ```bash
 (
@@ -198,6 +239,15 @@ To check whether the running container got a key without printing it, run from `
 )
 ```
 
-## What is free?
+A "Key loaded" result only means the key arrived. A cited answer in step 6 confirms Tavily accepted it.
 
-Morphic is open source, and Ollama runs the model locally. Tavily receives the web queries and offers 1,000 free API credits per month. Basic search calls use one credit and advanced calls use two. One question can trigger several calls. [Tavily credits](https://docs.tavily.com/documentation/api-credits) · [Student offer](https://help.tavily.com/articles/6606514713-student-account) · [Upstream Docker guide](https://github.com/miurla/morphic/blob/main/docs/DOCKER.md)
+## What's free?
+
+- **Morphic** is open source, and **Docker Desktop** is free for personal use.
+- **Ollama** runs the model on your own computer.
+- **Tavily** gives you 1,000 free credits a month. A basic search uses one credit, an advanced one uses two, and one question can run several searches. Verified students can get more. [Tavily credits](https://docs.tavily.com/documentation/api-credits) · [Student offer](https://help.tavily.com/articles/6606514713-student-account)
+- **Cloudflare R2** includes 10 GB of storage, one million Class A operations and ten million Class B operations each month. Going over can cost money. [R2 pricing](https://developers.cloudflare.com/r2/pricing/)
+- **Gemini 3.1 Flash-Lite** is free within your Google AI Studio project limits. [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing) · [Rate limits](https://ai.google.dev/gemini-api/docs/rate-limits)
+- Morphic currently allows up to [three attachments per message](https://github.com/miurla/morphic/blob/main/lib/utils/attachment-limits.ts) and [5 MB per file](https://github.com/miurla/morphic/blob/main/app/api/upload/route.ts).
+
+Your electricity, internet and storage are still part of running it. For the full Docker options, see the [upstream Docker guide](https://github.com/miurla/morphic/blob/main/docs/DOCKER.md).
